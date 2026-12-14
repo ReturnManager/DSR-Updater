@@ -22,6 +22,12 @@ module.exports = async (req, res) => {
       if (typeof b.data !== 'string' || b.data.length > 20000) return res.status(400).json({ error: 'Bad meta' });
       await cmd(['SET', 'scan:meta', b.data]); return res.json({ ok: true });
     }
+    if (b.op === 'cols-get') { const m = await cmd(['GET', 'scan:cols']); return res.json({ cols: m ? JSON.parse(m) : null }); }
+    if (b.op === 'cols-set') {
+      if (typeof b.data !== 'string' || b.data.length > 5000) return res.status(400).json({ error: 'Bad cols' });
+      try { const o = JSON.parse(b.data); if (!o || typeof o !== 'object' || Array.isArray(o)) throw 0; } catch (e) { return res.status(400).json({ error: 'Bad cols' }); }
+      await cmd(['SET', 'scan:cols', b.data]); return res.json({ ok: true });
+    }
     if (b.op === 'addr-get') { const m = await cmd(['GET', 'scan:addr']); return res.json({ list: m ? JSON.parse(m) : null }); }
     if (b.op === 'addr-set') {
       if (typeof b.data !== 'string' || b.data.length > 50000) return res.status(400).json({ error: 'Bad list' });

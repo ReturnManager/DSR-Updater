@@ -922,7 +922,7 @@ $('#p9').innerHTML=`
 const nb=document.createElement('button');nb.innerHTML='<span class="n">9</span><span class="t">📷 Manifest Scan</span>';nb.dataset.n=9;nb.onclick=()=>{show(9);mnOpen()};$('#nav').append(nb);
 
 /* ---------- column mapping ---------- */
-const GUESS={awb:[/^(tracking ?(number|no\.?|id)|awb( ?(no\.?|number))?|waybill( ?(no\.?|number))?)$/i,/tracking|awb/i],pay:[/^payment ?status$/i],fr:[/^final ?remark$/i],usr:[/^user ?name$/i,/user ?name|^user$/i],
+const GUESS={awb:[/^(tracking ?(number|no\.?|id)|awb( ?(no\.?|number))?|waybill( ?(no\.?|number))?)$/i,/tracking|awb/i],pay:[/^payment ?status$/i,/payment.*status|pay.*status|^payment( ?(mode|type|method))?$/i],fr:[/^final ?remark$/i,/final.*(remark|status)/i],usr:[/^user ?name$/i,/user ?name|^user$/i],
  prod:[/^product ?name$/i,/product ?name|item ?name|^product$/i],rn:[/^(recipient|customer|buyer|receiver|consignee)('?s)? ?name$/i,/(recipient|customer|buyer|receiver|consignee).*name/i,/^name$/i],
  ph:[/^(recipient|customer|buyer|receiver|consignee)('?s)? ?(phone|mobile)( ?(no\.?|number))?$/i,/(recipient|customer|buyer|receiver|consignee).*(phone|mobile|contact)/i,/phone|mobile/i],
  sku:[/^sku$/i,/sku/i],amt:[/^total ?amount$/i,/total ?amount|order ?(value|amount)|^amount$/i]};
@@ -932,7 +932,12 @@ function fillSel(){if(!S.d)return;const sv=LS.g('mn_cols',{});
   $$('.mns').forEach(s=>{const k=s.id.slice(3),cur=s.value;s.innerHTML=op(S.d.H,-1,'<option value="-1">— Select —</option>');
     let i=-1;const nmv=sv[k];if(nmv!=null)i=S.d.H.findIndex(h=>h===nmv);
     if(i<0){const c=C();if(k==='pay'&&c.pay>=0)i=c.pay;else if(k==='fr'&&c.fr>=0)i=c.fr}
-    if(i<0)i=guess(k);s.value=String(i);s.onchange=()=>{const o={};$$('.mns').forEach(x=>{if(+x.value>=0)o[x.id.slice(3)]=S.d.H[+x.value]});LS.s('mn_cols',o);MN.ix=null;warn()}});
+    if(i<0)i=guess(k);
+    if(i<0&&k==='awb'){const c=C();if(c.awb>=0)i=c.awb;else i=S.d.H.findIndex(h=>/^(courier|awb|tracking)/i.test(String(h).trim()))}
+    if(i<0&&k==='pay')i=S.d.H.findIndex(h=>/payment|^pay\b|pd ?\/ ?pr/i.test(String(h)));
+    if(i<0&&k==='fr')i=S.d.H.findIndex(h=>/final|^remark/i.test(String(h)));
+    s.value=String(i);s.onchange=()=>{const o={};$$('.mns').forEach(x=>{if(+x.value>=0)o[x.id.slice(3)]=S.d.H[+x.value]});LS.s('mn_cols',o);colsPush();MN.ix=null;warn()}});
+  {const o=LS.g('mn_cols',{});let ch=0;$$('.mns').forEach(x=>{const k=x.id.slice(3);if(+x.value>=0&&o[k]!==S.d.H[+x.value]&&o[k]==null){o[k]=S.d.H[+x.value];ch=1}});if(ch){LS.s('mn_cols',o);colsPush()}}
   MN.ix=null;warn()}
 const col=k=>{const e=$('#mn_'+k);return e&&e.value!==''?+e.value:-1};
 function warn(){const w=$('#mnwarn');if(!S.d){w.innerHTML='<span class="er">⚠ DSR is not loaded. Upload the Master in Step 1 — or on a mobile press "Load DSR from cloud" in Step 1.</span>';return}
@@ -953,8 +958,11 @@ function adFill(){const a=adBook();if(MN.ad&&!a.includes(MN.ad)){a.push(MN.ad);L
   $('#mn_adsel').value=MN.ad?String(a.indexOf(MN.ad)):'';$('#mn_adshow').innerHTML=(MN.ad?'📍 <b>Manifest address:</b> '+esc(MN.ad):'<span class="er">No pickup address selected</span>')+(AD_ERR?'<div class="er">⚠ Saved addresses could not be loaded from the cloud: '+esc(AD_ERR)+'</div>':(a.length?'':'<div class="mu">No saved address yet — press ➕ Add new address.</div>'))}
 const AD_DEF=['225 Udyog Vihar, Gurgaon','764 Udyog Vihar, Gurgaon'];
 function adSeed(){if(!adBook().length){LS.s('mn_addr',AD_DEF.slice());return true}return false}
+async function colsPush(){if(!key())return;try{await api('cols-set',{data:JSON.stringify(LS.g('mn_cols',{}))})}catch(e){}}
+let colsBusy=0;
+async function colsPull(){if(!key()||colsBusy)return;colsBusy=1;try{const c=(await api('cols-get')).cols;if(c&&Object.keys(c).length){if(JSON.stringify(c)!==JSON.stringify(LS.g('mn_cols',{}))){LS.s('mn_cols',c);if(S.d)fillSel()}}else{const l=LS.g('mn_cols',{});if(Object.keys(l).length)colsPush()}}catch(e){}colsBusy=0}
 async function adPull(){let seeded=false;if(key()){try{const l=(await api('addr-get')).list;if(Array.isArray(l)&&l.length){LS.s('mn_addr',l)}else if(adBook().length)await api('addr-set',{data:JSON.stringify(adBook())});AD_ERR=''}catch(e){AD_ERR=String(e.message||e)}}
-  seeded=adSeed();adFill();if(seeded&&key())adPush()}
+  seeded=adSeed();adFill();if(seeded&&key())adPush();colsPull()}
 async function adPush(){if(!key())return;try{await api('addr-set',{data:JSON.stringify(adBook())})}catch(e){}}
 $('#mn_adsel').onchange=()=>{const v=$('#mn_adsel').value;MN.ad=v===''?'':(adBook()[+v]||'');cfgSave();adFill()};
 $('#mn_adnew').onclick=()=>{$('#mn_adbox').style.display='block';$('#mn_adtx').focus()};
@@ -995,6 +1003,7 @@ function saveW(){const rec=MN.wrec;if(!rec)return;const v=parseFloat($('#mnw').v
   rec.w=g;rec.v=Date.now();rec.sy=0;persist();pushSoon();$('#mnwt').style.display='none';MN.wrec=null;render();$('#mnin').focus()}
 $('#mnws').onclick=saveW;$('#mnwk').onclick=()=>{$('#mnwt').style.display='none';MN.wrec=null;$('#mnin').focus()};$('#mnw').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();saveW()}});
 function doScan(raw,src){const awb=String(raw||'').trim();if(!awb)return;
+  if(S.d&&(col('awb')<0||col('pay')<0||col('fr')<0))fillSel();
   if(!S.d||col('awb')<0||col('pay')<0||col('fr')<0){const m=!S.d?'DSR is not loaded. Press "Load DSR from cloud" (or upload the Master in Step 1).':'Select the AWB, Payment Status and Final Remark columns first (⚙ DSR columns used for scanning).';
     $('#mnlast').innerHTML=box('#dc2626',m,'Scanned: '+esc(awb)+' (not saved)');beep('na');say('nodsr');return}
   const cs=cur();if(!cs){const p=me()&&MN.ses.some(x=>sameU(x.u,me())&&x.st==='paused');
@@ -1514,6 +1523,14 @@ $('#mnkb').onclick=()=>{
   let n=0;const iv=setInterval(()=>{n++;const c=$('#cst');$('#mnld').innerHTML=c?c.innerHTML:'';if(S.d||n>240){clearInterval(iv);if(S.d){fillSel();adPull();mnOpen()}}},700)};
 function mnOpen(){adPull();if(!S.d)setTimeout(()=>{autoDsr();fillSel()},1200);fillSel();adFill();render();if(key()&&!MN.pulled){MN.pulled=1;pull().then(()=>{render();st('☁ Cloud checked')}).catch(e=>st('❌ '+esc(e.message)))}if(!MN.cam)setTimeout(()=>$('#mnin').focus(),50)}
 $('#mn_user').value=AUTH.name();$('#mn_user').readOnly=true;$('#mn_user').title='Your login name';cfgLoad();adSeed();adFill();restore().then(()=>{render()});render();
+/* ---------- full auto: while Manifest Scan is open, load the DSR + pick columns + addresses by itself (no button needed) ---------- */
+MN.dsrTries=0;MN.lastTry=0;
+setInterval(()=>{try{if(!key())return;const pg=$('#p9');if(!pg||!pg.offsetParent)return;
+  if(!S.d){if(MN.dsrTries<4&&Date.now()-MN.lastTry>12000&&typeof window.cloudLoad==='function'){MN.dsrTries++;MN.lastTry=Date.now();window.cloudLoad({silent:true,skipX:true}).then(()=>{if(S.d){fillSel();adPull();render()}}).catch(()=>{})}return}
+  if(col('awb')<0||col('pay')<0||col('fr')<0){fillSel()}
+  if(!adBook().length){adSeed();adFill()}
+  if(!MN.ad&&adBook().length===1){MN.ad=adBook()[0];cfgSave();adFill()}
+}catch(e){}},2500);
 window.addEventListener('beforeunload',()=>{});
 })();
 </script>
