@@ -947,10 +947,11 @@ function cfgLoad(){const o=LS.g('mn_cfg',{});if(o.co!=null)$('#mn_co').value=o.c
 $('#mn_co').onchange=cfgSave;$('#mn_con').oninput=cfgSave;
 const courier=()=>$('#mn_co').value==='__m'?$('#mn_con').value.trim():$('#mn_co').value;
 const adBook=()=>LS.g('mn_addr',[]);
+let AD_ERR='';
 function adFill(){const a=adBook();if(MN.ad&&!a.includes(MN.ad)){a.push(MN.ad);LS.s('mn_addr',a)}
   $('#mn_adsel').innerHTML='<option value="">— Select saved address —</option>'+a.map((x,i)=>`<option value="${i}">${esc(x.slice(0,80))}</option>`).join('');
-  $('#mn_adsel').value=MN.ad?String(a.indexOf(MN.ad)):'';$('#mn_adshow').innerHTML=MN.ad?'📍 <b>Manifest address:</b> '+esc(MN.ad):'<span class="er">No pickup address selected</span>'}
-async function adPull(){if(!key())return;try{const l=(await api('addr-get')).list;if(l){LS.s('mn_addr',l);adFill()}else if(adBook().length)await api('addr-set',{data:JSON.stringify(adBook())})}catch(e){}}
+  $('#mn_adsel').value=MN.ad?String(a.indexOf(MN.ad)):'';$('#mn_adshow').innerHTML=(MN.ad?'📍 <b>Manifest address:</b> '+esc(MN.ad):'<span class="er">No pickup address selected</span>')+(AD_ERR?'<div class="er">⚠ Saved addresses could not be loaded from the cloud: '+esc(AD_ERR)+'</div>':(a.length?'':'<div class="mu">No saved address yet — press ➕ Add new address.</div>'))}
+async function adPull(){if(!key())return;try{const l=(await api('addr-get')).list;if(Array.isArray(l)&&l.length){LS.s('mn_addr',l)}else if(adBook().length)await api('addr-set',{data:JSON.stringify(adBook())});AD_ERR=''}catch(e){AD_ERR=String(e.message||e)}adFill()}
 async function adPush(){if(!key())return;try{await api('addr-set',{data:JSON.stringify(adBook())})}catch(e){}}
 $('#mn_adsel').onchange=()=>{const v=$('#mn_adsel').value;MN.ad=v===''?'':(adBook()[+v]||'');cfgSave();adFill()};
 $('#mn_adnew').onclick=()=>{$('#mn_adbox').style.display='block';$('#mn_adtx').focus()};
